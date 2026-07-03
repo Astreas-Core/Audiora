@@ -36,6 +36,14 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val versionName = remember {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "Unknown"
+        } catch (e: Exception) {
+            "Unknown"
+        }
+    }
     val audioQuality by settingsRepository.audioQualityFlow.collectAsState(initial = "Auto")
     val theme by settingsRepository.themeFlow.collectAsState(initial = "System Default")
     val accentColor by settingsRepository.accentColorFlow.collectAsState(initial = "#1DA1F2")
@@ -47,7 +55,6 @@ fun SettingsScreen(
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var showNoUpdateDialog by remember { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
 
     Scaffold(
         topBar = {
@@ -163,14 +170,14 @@ fun SettingsScreen(
                 SettingsItem(
                     icon = Icons.Default.Update,
                     title = if (isCheckingUpdate) "Checking for Updates..." else "Check for Updates",
-                    subtitle = "Version 1.0.1",
+                    subtitle = "Version $versionName",
                     onClick = { 
                         if (!isCheckingUpdate) {
                             coroutineScope.launch {
                                 isCheckingUpdate = true
                                 val info = updateService.checkForUpdates()
                                 isCheckingUpdate = false
-                                if (info != null && info.version != "v1.0.1") {
+                                if (info != null && info.version != "v$versionName") {
                                     updateInfo = info
                                     showUpdateDialog = true
                                 } else {

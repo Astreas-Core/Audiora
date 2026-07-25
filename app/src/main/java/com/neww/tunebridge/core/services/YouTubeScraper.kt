@@ -49,30 +49,56 @@ class YouTubeScraper(private val okHttpClient: OkHttpClient, private val gson: G
         }
     }
 
-    suspend fun searchVideoId(title: String, artist: String): String? = withContext(Dispatchers.IO) {
-        val query = URLEncoder.encode("$title $artist", "UTF-8")
-        val url = "https://www.jiosaavn.com/api.php?__call=search.getResults&q=$query&n=1&p=1&_format=json&_marker=0&ctx=web6dot0"
-        
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "Mozilla/5.0")
-            .build()
-
+    private suspend fun getJioSaavnResults(query: String): JSONArray? {
         try {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val url = "https://www.jiosaavn.com/api.php?__call=search.getResults&q=$encoded&n=5&p=1&_format=json&_marker=0&ctx=web6dot0"
+            val request = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
+            
             okHttpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext null
-                val body = response.body?.string() ?: return@withContext null
-                val json = JSONObject(body)
-                val results = json.optJSONArray("results")
-                if (results != null && results.length() > 0) {
-                    val song = results.getJSONObject(0)
-                    return@withContext song.optString("encrypted_media_url")
+                if (response.isSuccessful) {
+                    val body = response.body?.string() ?: return null
+                    val json = JSONObject(body)
+                    return json.optJSONArray("results")
                 }
             }
         } catch (e: Exception) {
             e.printStackTrace()
         }
-        return@withContext null
+        return null
+    }
+
+    suspend fun searchVideoId(title: String, artist: String): String? = withContext(Dispatchers.IO) {
+        val cleanTitle = title.replace(Regex("\\(.*?\\)|\\[.*?\\]"), "").substringBefore(" - ").trim()
+        val queries = listOf(
+            "$title $artist",
+            "$cleanTitle $artist",
+            title
+        )
+        
+        var bestFallback: String? = null
+        
+        for (q in queries) {
+            if (q.isBlank()) continue
+            val results = getJioSaavnResults(q)
+            if (results != null && results.length() > 0) {
+                if (bestFallback == null) {
+                    bestFallback = results.getJSONObject(0).optString("encrypted_media_url")
+                }
+                
+                for (i in 0 until results.length()) {
+                    val song = results.getJSONObject(i)
+                    val resTitle = Html.fromHtml(song.optString("title"), Html.FROM_HTML_MODE_LEGACY).toString().lowercase()
+                    
+                    val cleanQTitle = cleanTitle.lowercase()
+                    if (resTitle.contains(cleanQTitle) || cleanQTitle.contains(resTitle)) {
+                        return@withContext song.optString("encrypted_media_url")
+                    }
+                }
+            }
+        }
+        
+        return@withContext bestFallback
     }
 
     suspend fun getStreamUrl(videoId: String): String? = withContext(Dispatchers.IO) {

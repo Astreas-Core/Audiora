@@ -48,6 +48,7 @@ class PlayerController(
     
     private var _currentQueue = emptyList<TrackModel>()
     private var _currentIndex = -1
+    private var failedAttempts = 0
 
     private val _currentPosition = MutableStateFlow(0L)
     val currentPosition: StateFlow<Long> = _currentPosition.asStateFlow()
@@ -204,9 +205,21 @@ class PlayerController(
             val streamUrl = if (downloadedPath != null) {
                 downloadedPath
             } else {
-                val videoId = track.youtubeVideoId ?: youtubeScraper.searchVideoId(track.title, track.artist) ?: return@launch
-                youtubeScraper.getStreamUrl(videoId) ?: return@launch
+                val videoId = track.youtubeVideoId ?: youtubeScraper.searchVideoId(track.title, track.artist)
+                if (videoId == null) {
+                    handlePlayFailure()
+                    return@launch
+                }
+                
+                val url = youtubeScraper.getStreamUrl(videoId)
+                if (url == null) {
+                    handlePlayFailure()
+                    return@launch
+                }
+                url
             }
+
+            failedAttempts = 0 // reset on success
 
             val mediaItem = MediaItem.Builder()
                 .setUri(streamUrl)
@@ -223,6 +236,16 @@ class PlayerController(
             mediaController?.setMediaItem(mediaItem)
             mediaController?.prepare()
             mediaController?.play()
+        }
+    }
+
+    private fun handlePlayFailure() {
+        failedAttempts++
+        if (failedAttempts < _currentQueue.size) {
+            playNextInQueue()
+        } else {
+            _isPlaying.value = false
+            failedAttempts = 0
         }
     }
 

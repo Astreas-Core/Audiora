@@ -1,7 +1,10 @@
 package com.neww.tunebridge.core.player
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -62,6 +65,24 @@ class PlayerController(
     val isLiked: StateFlow<Boolean> = _isLiked.asStateFlow()
 
     init {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    "com.neww.tunebridge.ACTION_SKIP_NEXT" -> skipToNext()
+                    "com.neww.tunebridge.ACTION_SKIP_PREVIOUS" -> skipToPrevious()
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction("com.neww.tunebridge.ACTION_SKIP_NEXT")
+            addAction("com.neww.tunebridge.ACTION_SKIP_PREVIOUS")
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            context.registerReceiver(receiver, filter)
+        }
+
         val sessionToken = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         mediaControllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
         mediaControllerFuture?.addListener({
@@ -222,7 +243,7 @@ class PlayerController(
         if (_currentQueue.size > 1) {
             playNextInQueue()
         } else {
-            mediaController?.seekToNext()
+            seekTo(0)
         }
     }
 
@@ -230,7 +251,7 @@ class PlayerController(
         if (_currentQueue.size > 1) {
             playPreviousInQueue()
         } else {
-            mediaController?.seekToPrevious()
+            seekTo(0)
         }
     }
 

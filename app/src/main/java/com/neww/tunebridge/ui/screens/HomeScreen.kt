@@ -157,7 +157,7 @@ fun HomeScreen(
                                 imageUrl = imageUrl,
                                 onClick = {
                                     when (item) {
-                                        is TrackModel -> playerController.playTrack(item)
+                                        is TrackModel -> playerController.playQueue(listOf(item), 0)
                                         is PlaylistModel -> onNavigateToPlaylist(item.id)
                                     }
                                 }
@@ -206,10 +206,12 @@ fun HomeScreen(
                     )
                 }
                 
-                items(recentTracks.take(15)) { track ->
+                val recentTracksList = recentTracks.take(15)
+                items(recentTracksList.size) { index ->
+                    val track = recentTracksList[index]
                     RecentlyPlayedItem(
                         track = track,
-                        onClick = { playerController.playTrack(track) }
+                        onClick = { playerController.playQueue(recentTracksList, index) }
                     )
                 }
             }

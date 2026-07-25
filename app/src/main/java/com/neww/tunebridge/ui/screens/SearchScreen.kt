@@ -111,12 +111,13 @@ fun SearchScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 100.dp) // Space for MiniPlayer
                 ) {
-                    items(results) { track ->
+                    items(results.size) { index ->
+                        val track = results[index]
                         SearchTrackRow(track = track, onClick = {
                             coroutineScope.launch {
                                 libraryRepository.saveSearchQuery(query)
                             }
-                            playerController.playTrack(track)
+                            playerController.playQueue(results, index)
                         })
                     }
                 }

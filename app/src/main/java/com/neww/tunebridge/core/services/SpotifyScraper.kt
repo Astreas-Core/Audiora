@@ -101,6 +101,19 @@ class SpotifyScraper(private val okHttpClient: OkHttpClient, private val gson: G
         if (playlistImageUrl == null) {
             playlistImageUrl = entity["thumbnailUrl"] as? String
         }
+        if (playlistImageUrl == null) {
+            try {
+                val req = Request.Builder().url("https://open.spotify.com/oembed?url=spotify:$type:$id").header("User-Agent", userAgent).build()
+                okHttpClient.newCall(req).execute().use { res ->
+                    if (res.isSuccessful) {
+                        res.body?.string()?.let { body ->
+                            val json = gson.fromJson(body, Map::class.java) as Map<String, Any>
+                            playlistImageUrl = json["thumbnail_url"] as? String
+                        }
+                    }
+                }
+            } catch (e: Exception) { e.printStackTrace() }
+        }
         
         // Extract trackList carefully since Gson parses it as ArrayList<LinkedTreeMap>
         val trackListRaw = entity["trackList"] as? List<*>

@@ -7,6 +7,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import org.koin.android.ext.android.inject
 import com.neww.tunebridge.core.services.EqualizerRepository
@@ -48,7 +49,24 @@ class PlaybackService : MediaLibraryService() {
             }
         })
 
-        mediaSession = MediaLibrarySession.Builder(this, player!!, Callback())
+        val forwardingPlayer = object : ForwardingPlayer(player!!) {
+            override fun getAvailableCommands(): Player.Commands {
+                return super.getAvailableCommands().buildUpon()
+                    .add(Player.COMMAND_SEEK_TO_NEXT)
+                    .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                    .build()
+            }
+
+            override fun seekToNext() {
+                sendBroadcast(Intent("com.neww.tunebridge.ACTION_SKIP_NEXT").apply { setPackage(packageName) })
+            }
+
+            override fun seekToPrevious() {
+                sendBroadcast(Intent("com.neww.tunebridge.ACTION_SKIP_PREVIOUS").apply { setPackage(packageName) })
+            }
+        }
+
+        mediaSession = MediaLibrarySession.Builder(this, forwardingPlayer, Callback())
             .build()
     }
 

@@ -54,14 +54,27 @@ class PlaybackService : MediaLibraryService() {
                 return super.getAvailableCommands().buildUpon()
                     .add(Player.COMMAND_SEEK_TO_NEXT)
                     .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                    .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                    .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
                     .build()
             }
+
+            override fun hasNextMediaItem(): Boolean = true
+            override fun hasPreviousMediaItem(): Boolean = true
 
             override fun seekToNext() {
                 sendBroadcast(Intent("com.neww.tunebridge.ACTION_SKIP_NEXT").apply { setPackage(packageName) })
             }
 
             override fun seekToPrevious() {
+                sendBroadcast(Intent("com.neww.tunebridge.ACTION_SKIP_PREVIOUS").apply { setPackage(packageName) })
+            }
+            
+            override fun seekToNextMediaItem() {
+                sendBroadcast(Intent("com.neww.tunebridge.ACTION_SKIP_NEXT").apply { setPackage(packageName) })
+            }
+            
+            override fun seekToPreviousMediaItem() {
                 sendBroadcast(Intent("com.neww.tunebridge.ACTION_SKIP_PREVIOUS").apply { setPackage(packageName) })
             }
         }

@@ -11,20 +11,15 @@ android {
         applicationId = "com.netease.cloudmusic"
         minSdk = 24
         targetSdk = 36
-<<<<<<< HEAD
         versionCode = 5
         versionName = "1.0.4"
-=======
-        versionCode = 3
-        versionName = "1.0.2"
->>>>>>> 67851d884d04268b4cb5795ccdcc3f6272d88469
     }
 
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("debug")
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

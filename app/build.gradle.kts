@@ -11,8 +11,13 @@ android {
         applicationId = "com.netease.cloudmusic"
         minSdk = 24
         targetSdk = 36
+<<<<<<< HEAD
         versionCode = 5
         versionName = "1.0.4"
+=======
+        versionCode = 3
+        versionName = "1.0.2"
+>>>>>>> 67851d884d04268b4cb5795ccdcc3f6272d88469
     }
 
     buildTypes {

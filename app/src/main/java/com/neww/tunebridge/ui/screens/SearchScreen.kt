@@ -2,6 +2,8 @@ package com.neww.tunebridge.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalContext
+import coil.request.ImageRequest
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -136,7 +138,10 @@ fun SearchTrackRow(track: TrackModel, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         AsyncImage(
-            model = track.albumArtUrl,
+            model = ImageRequest.Builder(LocalContext.current)
+                .data(track.albumArtUrl)
+                .crossfade(true)
+                .build(),
             contentDescription = "Art",
             modifier = Modifier
                 .size(56.dp)

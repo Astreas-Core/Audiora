@@ -5,9 +5,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -108,9 +110,43 @@ class PlayerController(
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_READY) {
+                        failedAttempts = 0
                         _duration.value = mediaController?.duration?.coerceAtLeast(0L) ?: 0L
-                    } else if (playbackState == Player.STATE_ENDED) {
-                        playNextInQueue()
+                    }
+                }
+
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    val trackId = mediaItem?.mediaId
+                    val track = _currentQueue.find { it.id == trackId }
+                    if (track != null) {
+                        _currentTrack.value = track
+                        _currentIndex = _currentQueue.indexOf(track)
+                        _currentPosition.value = 0L
+                        checkIfLiked(track.id)
+                        
+                        coroutineScope.launch {
+                            libraryRepository.saveToHistory(track)
+                        }
+
+                        // Check if we reached the last item to append recommendation
+                        if (mediaController?.hasNextMediaItem() == false) {
+                            appendRecommendation()
+                        }
+                    }
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    failedAttempts++
+                    if (failedAttempts < 3) {
+                        if (mediaController?.hasNextMediaItem() == true) {
+                            mediaController?.seekToNextMediaItem()
+                            mediaController?.prepare()
+                            mediaController?.play()
+                        }
+                    } else {
+                        _isPlaying.value = false
+                        failedAttempts = 0
+                        mediaController?.pause()
                     }
                 }
 
@@ -161,91 +197,62 @@ class PlayerController(
     private fun stopProgressPolling() {
         progressJob?.cancel()
     }
+    private fun trackToMediaItem(track: TrackModel): MediaItem {
+        val downloadedPath = downloadRepository.getDownloadedFilePath(track.id)
+        val uri = if (downloadedPath != null) {
+            downloadedPath
+        } else {
+            val encodedTitle = Uri.encode(track.title)
+            val encodedArtist = Uri.encode(track.artist)
+            val videoIdParam = track.youtubeVideoId?.let { "&videoId=${Uri.encode(it)}" } ?: ""
+            "tunebridge://stream?id=${track.id}&title=$encodedTitle&artist=$encodedArtist$videoIdParam"
+        }
+
+        return MediaItem.Builder()
+            .setUri(uri)
+            .setMediaId(track.id)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(track.title)
+                    .setArtist(track.artist)
+                    .setArtworkUri(Uri.parse(track.albumArtUrl ?: ""))
+                    .build()
+            )
+            .build()
+    }
     
     fun playQueue(queue: List<TrackModel>, startIndex: Int = 0) {
         if (queue.isEmpty()) return
         _currentQueue = queue
         _currentIndex = startIndex
-        playInternal(queue[startIndex])
+        
+        val mediaItems = queue.map { trackToMediaItem(it) }
+        mediaController?.setMediaItems(mediaItems, startIndex, 0L)
+        mediaController?.prepare()
+        mediaController?.play()
     }
 
     fun playTrack(track: TrackModel) {
-        _currentQueue = listOf(track)
-        _currentIndex = 0
-        playInternal(track)
+        playQueue(listOf(track), 0)
     }
     
-    private fun playNextInQueue() {
-        if (_currentQueue.isEmpty()) return
-        _currentIndex++
-        if (_currentIndex >= _currentQueue.size) {
-            _currentIndex = 0
-        }
-        playInternal(_currentQueue[_currentIndex])
-    }
-    
-    private fun playPreviousInQueue() {
-        if (_currentQueue.isEmpty()) return
-        _currentIndex--
-        if (_currentIndex < 0) {
-            _currentIndex = _currentQueue.size - 1
-        }
-        playInternal(_currentQueue[_currentIndex])
-    }
-
-    private fun playInternal(track: TrackModel) {
-        _currentTrack.value = track
-        _currentPosition.value = 0L
-        checkIfLiked(track.id)
-        
-        coroutineScope.launch {
-            libraryRepository.saveToHistory(track)
-            
-            val downloadedPath = downloadRepository.getDownloadedFilePath(track.id)
-            val streamUrl = if (downloadedPath != null) {
-                downloadedPath
-            } else {
-                val videoId = track.youtubeVideoId ?: youtubeScraper.searchVideoId(track.title, track.artist)
-                if (videoId == null) {
-                    handlePlayFailure()
-                    return@launch
-                }
+    private fun appendRecommendation() {
+        coroutineScope.launch(Dispatchers.IO) {
+            try {
+                val likedSongs = libraryRepository.getLikedSongs().first()
+                val history = libraryRepository.getRecentTracks().first()
+                val combined = (likedSongs + history).distinctBy { it.id }.filter { it.id != _currentTrack.value?.id }
                 
-                val url = youtubeScraper.getStreamUrl(videoId)
-                if (url == null) {
-                    handlePlayFailure()
-                    return@launch
+                if (combined.isNotEmpty()) {
+                    val recommended = combined.random()
+                    launch(Dispatchers.Main) {
+                        _currentQueue = _currentQueue + recommended
+                        mediaController?.addMediaItem(trackToMediaItem(recommended))
+                    }
                 }
-                url
+            } catch (e: Exception) {
+                // ignore
             }
-
-            failedAttempts = 0 // reset on success
-
-            val mediaItem = MediaItem.Builder()
-                .setUri(streamUrl)
-                .setMediaId(track.id)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(track.title)
-                        .setArtist(track.artist)
-                        .setArtworkUri(android.net.Uri.parse(track.albumArtUrl ?: ""))
-                        .build()
-                )
-                .build()
-
-            mediaController?.setMediaItem(mediaItem)
-            mediaController?.prepare()
-            mediaController?.play()
-        }
-    }
-
-    private fun handlePlayFailure() {
-        failedAttempts++
-        if (failedAttempts < _currentQueue.size) {
-            playNextInQueue()
-        } else {
-            _isPlaying.value = false
-            failedAttempts = 0
         }
     }
 
@@ -263,16 +270,16 @@ class PlayerController(
     }
 
     fun skipToNext() {
-        if (_currentQueue.size > 1) {
-            playNextInQueue()
+        if (mediaController?.hasNextMediaItem() == true) {
+            mediaController?.seekToNextMediaItem()
         } else {
             seekTo(0)
         }
     }
 
     fun skipToPrevious() {
-        if (_currentQueue.size > 1) {
-            playPreviousInQueue()
+        if (mediaController?.hasPreviousMediaItem() == true) {
+            mediaController?.seekToPreviousMediaItem()
         } else {
             seekTo(0)
         }

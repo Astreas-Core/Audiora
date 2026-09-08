@@ -1,5 +1,8 @@
 package com.neww.tunebridge.core.models
 
+import androidx.annotation.Keep
+
+@Keep
 data class TrackModel(
     val id: String,
     val title: String,

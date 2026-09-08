@@ -11,16 +11,58 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import org.koin.android.ext.android.inject
 import com.neww.tunebridge.core.services.EqualizerRepository
+import com.neww.tunebridge.core.services.YouTubeScraper
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
+import java.io.IOException
+import android.net.Uri
 
 class PlaybackService : MediaLibraryService() {
     private var mediaSession: MediaLibrarySession? = null
     private var player: ExoPlayer? = null
     private val equalizerRepository: EqualizerRepository by inject()
+    private val youtubeScraper: YouTubeScraper by inject()
 
     override fun onCreate() {
         super.onCreate()
         
+        val resolver = object : ResolvingDataSource.Resolver {
+            override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
+                val uri = dataSpec.uri
+                if (uri.scheme == "tunebridge") {
+                    val id = uri.getQueryParameter("id") ?: return dataSpec
+                    val title = uri.getQueryParameter("title") ?: ""
+                    val artist = uri.getQueryParameter("artist") ?: ""
+                    val videoId = uri.getQueryParameter("videoId")
+                    
+                    val streamUrl = runBlocking(Dispatchers.IO) {
+                        val vid = videoId ?: youtubeScraper.searchVideoId(title, artist)
+                        if (vid != null) {
+                            youtubeScraper.getStreamUrl(vid)
+                        } else null
+                    }
+                    
+                    if (streamUrl != null) {
+                        return dataSpec.withUri(Uri.parse(streamUrl))
+                    } else {
+                        throw IOException("Failed to resolve stream URL for tunebridge uri")
+                    }
+                }
+                return dataSpec
+            }
+        }
+        
+        val dataSourceFactory = ResolvingDataSource.Factory(
+            DefaultDataSource.Factory(this),
+            resolver
+        )
+
         player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dataSourceFactory))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -49,37 +91,7 @@ class PlaybackService : MediaLibraryService() {
             }
         })
 
-        val forwardingPlayer = object : ForwardingPlayer(player!!) {
-            override fun getAvailableCommands(): Player.Commands {
-                return super.getAvailableCommands().buildUpon()
-                    .add(Player.COMMAND_SEEK_TO_NEXT)
-                    .add(Player.COMMAND_SEEK_TO_PREVIOUS)
-                    .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-                    .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                    .build()
-            }
-
-            override fun hasNextMediaItem(): Boolean = true
-            override fun hasPreviousMediaItem(): Boolean = true
-
-            override fun seekToNext() {
-                sendBroadcast(Intent("com.neww.tunebridge.ACTION_SKIP_NEXT").apply { setPackage(packageName) })
-            }
-
-            override fun seekToPrevious() {
-                sendBroadcast(Intent("com.neww.tunebridge.ACTION_SKIP_PREVIOUS").apply { setPackage(packageName) })
-            }
-            
-            override fun seekToNextMediaItem() {
-                sendBroadcast(Intent("com.neww.tunebridge.ACTION_SKIP_NEXT").apply { setPackage(packageName) })
-            }
-            
-            override fun seekToPreviousMediaItem() {
-                sendBroadcast(Intent("com.neww.tunebridge.ACTION_SKIP_PREVIOUS").apply { setPackage(packageName) })
-            }
-        }
-
-        mediaSession = MediaLibrarySession.Builder(this, forwardingPlayer, Callback())
+        mediaSession = MediaLibrarySession.Builder(this, player!!, Callback())
             .build()
     }
 

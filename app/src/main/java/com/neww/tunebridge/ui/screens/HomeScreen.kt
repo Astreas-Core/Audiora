@@ -5,6 +5,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.platform.LocalContext
+import coil.request.ImageRequest
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -76,21 +78,23 @@ fun HomeScreen(
         "Relax" to ("relaxing music" to com.neww.tunebridge.R.drawable.mood_relax)
     )
 
-    val featuredItems = remember(playlists, likedSongs) {
-        val items = mutableListOf<Any>()
-        items.addAll(playlists)
-        
-        val tracksInPlaylists = playlists.flatMap { it.tracks }.map { it.id }.toSet()
-        val filteredLiked = likedSongs.filter { it.id !in tracksInPlaylists }
-        items.addAll(filteredLiked.take(5))
-        
-        items.distinctBy { 
-            when (it) {
-                is PlaylistModel -> it.id
-                is TrackModel -> it.id
-                else -> it.hashCode()
-            }
-        }.shuffled().take(6)
+    val featuredItems by produceState<List<Any>>(initialValue = emptyList(), playlists, likedSongs) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val items = mutableListOf<Any>()
+            items.addAll(playlists)
+            
+            val tracksInPlaylists = playlists.flatMap { it.tracks }.map { it.id }.toSet()
+            val filteredLiked = likedSongs.filter { it.id !in tracksInPlaylists }
+            items.addAll(filteredLiked.take(5))
+            
+            value = items.distinctBy { 
+                when (it) {
+                    is PlaylistModel -> it.id
+                    is TrackModel -> it.id
+                    else -> it.hashCode()
+                }
+            }.shuffled().take(6)
+        }
     }
 
     Scaffold(
@@ -243,7 +247,10 @@ fun FeaturedCard(title: String, subtitle: String, imageUrl: String?, onClick: ()
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
     ) {
         AsyncImage(
-            model = imageUrl,
+            model = ImageRequest.Builder(LocalContext.current)
+                .data(imageUrl)
+                .crossfade(true)
+                .build(),
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop
@@ -347,7 +354,10 @@ fun RecentlyPlayedItem(track: TrackModel, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         AsyncImage(
-            model = track.albumArtUrl,
+            model = ImageRequest.Builder(LocalContext.current)
+                .data(track.albumArtUrl)
+                .crossfade(true)
+                .build(),
             contentDescription = null,
             modifier = Modifier
                 .size(60.dp)

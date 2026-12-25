@@ -1,77 +1,120 @@
 package com.neww.tunebridge.theme
 
 import android.app.Activity
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
 import com.neww.tunebridge.core.db.SettingsRepository
 
-private val PremiumDarkColorScheme = darkColorScheme(
-    primary = DarkPrimary,
-    onPrimary = DarkOnPrimary,
-    secondary = DarkSecondary,
-    background = DarkBackground,
-    surface = DarkSurface,
-    surfaceVariant = DarkSurfaceVariant,
-    onBackground = DarkOnBackground,
-    onSurface = DarkOnSurface,
-    onSurfaceVariant = DarkOnSurfaceVariant
+@Immutable
+data class AudioraTokens(
+    val background: Color,
+    val surface: Color,
+    val ambientGlowPrimary: Color,
+    val ambientGlowSoft: Color,
+    val glassSurface: Color,
+    val glassBorder: Color,
+    val dockSurface: Color,
+    val miniPlayerSurface: Color,
+    val playerControlSurface: Color,
+    val playerTopButtonSurface: Color
 )
 
-private val PremiumLightColorScheme = lightColorScheme(
-    primary = LightPrimary,
-    onPrimary = LightOnPrimary,
-    secondary = LightSecondary,
-    background = LightBackground,
-    surface = LightSurface,
-    surfaceVariant = LightSurfaceVariant,
-    onBackground = LightOnBackground,
-    onSurface = LightOnSurface,
-    onSurfaceVariant = LightOnSurfaceVariant
+private val OliveNeonTokens = AudioraTokens(
+    background = OliveBackground,
+    surface = OliveSurface,
+    ambientGlowPrimary = OliveAmbientGlow,
+    ambientGlowSoft = OliveAmbientSoft,
+    glassSurface = OliveGlassSurface,
+    glassBorder = GlassBorderLight,
+    dockSurface = OliveDockSurface,
+    miniPlayerSurface = OliveMiniPlayerSurface,
+    playerControlSurface = OliveControlSurface,
+    playerTopButtonSurface = OliveTopButtonSurface
+)
+
+private val ClassicBwTokens = AudioraTokens(
+    background = BwBackground,
+    surface = BwSurface,
+    ambientGlowPrimary = BwAmbientGlow,
+    ambientGlowSoft = BwAmbientSoft,
+    glassSurface = BwGlassSurface,
+    glassBorder = GlassBorderLight,
+    dockSurface = BwDockSurface,
+    miniPlayerSurface = BwMiniPlayerSurface,
+    playerControlSurface = BwControlSurface,
+    playerTopButtonSurface = BwTopButtonSurface
+)
+
+val LocalAudioraTokens = staticCompositionLocalOf { OliveNeonTokens }
+
+object AudioraTheme {
+    val tokens: AudioraTokens
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalAudioraTokens.current
+}
+
+private val OliveNeonColorScheme = darkColorScheme(
+    primary = OlivePrimary,
+    onPrimary = OliveOnPrimary,
+    secondary = OliveSecondary,
+    onSecondary = OliveOnPrimary,
+    background = OliveBackground,
+    surface = OliveSurface,
+    surfaceVariant = OliveSurfaceVariant,
+    onBackground = OliveOnBackground,
+    onSurface = OliveOnSurface,
+    onSurfaceVariant = OliveOnSurfaceVariant
+)
+
+private val ClassicBwColorScheme = darkColorScheme(
+    primary = BwPrimary,
+    onPrimary = BwOnPrimary,
+    secondary = BwSecondary,
+    onSecondary = BwOnPrimary,
+    background = BwBackground,
+    surface = BwSurface,
+    surfaceVariant = BwSurfaceVariant,
+    onBackground = BwOnBackground,
+    onSurface = BwOnSurface,
+    onSurfaceVariant = BwOnSurfaceVariant
 )
 
 @Composable
 fun TuneBridgeTheme(
-    darkTheme: Boolean = true,
+    themeName: String = SettingsRepository.THEME_OLIVE_NEON,
     content: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    val settingsRepository = remember { SettingsRepository(context) }
-    val accentColorHex by settingsRepository.accentColorFlow.collectAsState(initial = "#1DA1F2")
-    
-    val accentColor = try { Color(android.graphics.Color.parseColor(accentColorHex)) } catch (e: Exception) { DarkPrimary }
-
-    val baseColorScheme = if (darkTheme) PremiumDarkColorScheme else PremiumLightColorScheme
-    val colorScheme = baseColorScheme.copy(primary = accentColor)
+    val isClassicBw = themeName == SettingsRepository.THEME_CLASSIC_BW
+    val colorScheme = if (isClassicBw) ClassicBwColorScheme else OliveNeonColorScheme
+    val tokens = if (isClassicBw) ClassicBwTokens else OliveNeonTokens
 
     val view = LocalView.current
     if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as Activity).window
+        LaunchedEffect(colorScheme.background) {
+            val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
             window.statusBarColor = colorScheme.background.toArgb()
             window.navigationBarColor = colorScheme.background.toArgb()
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
-            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !darkTheme
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
+            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = false
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(LocalAudioraTokens provides tokens) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content
+        )
+    }
 }

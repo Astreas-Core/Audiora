@@ -1,8 +1,10 @@
 package com.neww.tunebridge.core.models
 
 import androidx.annotation.Keep
+import androidx.compose.runtime.Immutable
 
 @Keep
+@Immutable
 data class PlaylistModel(
     val id: String,
     val name: String,

@@ -5,8 +5,8 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.neww.tunebridge.core.models.TrackModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -24,7 +24,7 @@ class DownloadRepository(
 ) {
     private val metadataFile = File(context.filesDir, "downloads_meta.json")
     private val _downloadedTracks = MutableStateFlow<List<TrackModel>>(emptyList())
-    val downloadedTracks: Flow<List<TrackModel>> = _downloadedTracks.asStateFlow()
+    val downloadedTracks: StateFlow<List<TrackModel>> = _downloadedTracks.asStateFlow()
 
     init {
         loadMetadata()

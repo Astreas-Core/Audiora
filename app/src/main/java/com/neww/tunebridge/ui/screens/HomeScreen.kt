@@ -1,423 +1,593 @@
 package com.neww.tunebridge.ui.screens
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.platform.LocalContext
-import coil.request.ImageRequest
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.Image
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import androidx.compose.ui.unit.sp
+import com.neww.tunebridge.R
 import com.neww.tunebridge.core.db.LocalLibraryRepository
-import com.neww.tunebridge.core.models.PlaylistModel
 import com.neww.tunebridge.core.models.TrackModel
 import com.neww.tunebridge.core.player.PlayerController
-import com.neww.tunebridge.core.services.SpotifyScraper
+import com.neww.tunebridge.theme.AudioraTheme
+import com.neww.tunebridge.ui.components.FastCachedCardImage
+import com.neww.tunebridge.ui.components.FastCachedDrawableImage
+import com.neww.tunebridge.ui.components.GlassCircleButton
+import com.neww.tunebridge.ui.components.prefetchTrackThumbnails
+import com.neww.tunebridge.ui.components.topSafeBarPadding
+import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
 import java.util.Calendar
-import kotlin.random.Random
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.sin
+import kotlin.math.sqrt
 
-@OptIn(ExperimentalMaterial3Api::class)
+private data class MoodItem(
+    val label: String,
+    val query: String,
+    val subtitle: String,
+    val drawableResId: Int
+)
+
 @Composable
 fun HomeScreen(
-    spotifyScraper: SpotifyScraper = koinInject(),
     repository: LocalLibraryRepository = koinInject(),
     playerController: PlayerController = koinInject(),
     onNavigateToSettings: () -> Unit = {},
     onNavigateToSearch: (String) -> Unit = {},
-    onNavigateToPlaylist: (String) -> Unit = {}
+    onNavigateToRecent: () -> Unit = {},
+    onNavigateToLibrary: () -> Unit = {}
 ) {
-    val recentTracks by repository.getRecentTracks().collectAsState(initial = emptyList())
-    val playlists by repository.getPlaylists().collectAsState(initial = emptyList())
-    val likedSongs by repository.getLikedSongs().collectAsState(initial = emptyList())
+    val recentTracks by repository.getRecentTracks().collectAsState()
+    val likedSongs by repository.getLikedSongs().collectAsState()
+    val isPlaying by playerController.isPlaying.collectAsState()
+    val context = LocalContext.current
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val tokens = AudioraTheme.tokens
 
-    var greeting by remember { mutableStateOf("Good Morning") }
+    var greeting by remember { mutableStateOf("Good Morning!") }
     LaunchedEffect(Unit) {
         while (true) {
             val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            greeting = when {
-                hour in 5..11 -> "Good Morning"
-                hour in 12..17 -> "Good Afternoon"
-                hour in 18..21 -> "Good Evening"
-                else -> "Good Night"
+            greeting = when (hour) {
+                in 5..11 -> "Good Morning!"
+                in 12..17 -> "Good Afternoon!"
+                in 18..21 -> "Good Evening!"
+                else -> "Good Night!"
             }
-            kotlinx.coroutines.delay(60000)
-        }
-    }
-    
-    val isPlaying by playerController.isPlaying.collectAsState()
-
-    val genres = listOf(
-        "Top Hits" to ("top hits" to com.neww.tunebridge.R.drawable.mood_top_hits),
-        "Workout" to ("workout mix" to com.neww.tunebridge.R.drawable.mood_workout),
-        "Commute" to ("lofi commute" to com.neww.tunebridge.R.drawable.mood_commute),
-        "Feel Good" to ("feel good songs" to com.neww.tunebridge.R.drawable.mood_feel_good),
-        "Relax" to ("relaxing music" to com.neww.tunebridge.R.drawable.mood_relax)
-    )
-
-    val featuredItems by produceState<List<Any>>(initialValue = emptyList(), playlists, likedSongs) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            val items = mutableListOf<Any>()
-            items.addAll(playlists)
-            
-            val tracksInPlaylists = playlists.flatMap { it.tracks }.map { it.id }.toSet()
-            val filteredLiked = likedSongs.filter { it.id !in tracksInPlaylists }
-            items.addAll(filteredLiked.take(5))
-            
-            value = items.distinctBy { 
-                when (it) {
-                    is PlaylistModel -> it.id
-                    is TrackModel -> it.id
-                    else -> it.hashCode()
-                }
-            }.shuffled().take(6)
+            delay(60000)
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(greeting, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineMedium)
-                        AudioVisualizer(isPlaying = isPlaying)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.9f)
-                ),
-                actions = {
-                    IconButton(onClick = onNavigateToSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
-                    }
-                }
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-            contentPadding = PaddingValues(bottom = 120.dp, top = 8.dp)
-        ) {
-            // 1. Trending / Featured Carousel
-            if (featuredItems.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "Featured for You",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                    
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    val moods = remember {
+        listOf(
+            MoodItem("Top Hits", "top hits", "Trending soundtracks", R.drawable.mood_top_hits),
+            MoodItem("Workout", "workout mix", "High energy beats", R.drawable.mood_workout),
+            MoodItem("Commute", "lofi commute", "Smooth chill rides", R.drawable.mood_commute),
+            MoodItem("Feel Good", "feel good songs", "Uplifting vibes", R.drawable.mood_feel_good),
+            MoodItem("Relax", "relaxing music", "Unwind & focus", R.drawable.mood_relax)
+        )
+    }
+
+    val quickTracks = remember(recentTracks, likedSongs) {
+        (recentTracks + likedSongs).distinctBy { it.id }.take(12)
+    }
+
+    LaunchedEffect(quickTracks) {
+        prefetchTrackThumbnails(context, quickTracks, limit = 12)
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .topSafeBarPadding(),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp)
+    ) {
+        item(key = "header", contentType = "header") {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
                     ) {
-                        items(featuredItems) { item ->
-                            val title = when (item) {
-                                is PlaylistModel -> item.name
-                                is TrackModel -> item.title
-                                else -> ""
-                            }
-                            val subtitle = when (item) {
-                                is PlaylistModel -> "Playlist • ${item.trackCount} tracks"
-                                is TrackModel -> "Song • ${item.artist}"
-                                else -> ""
-                            }
-                            val imageUrl = when (item) {
-                                is PlaylistModel -> item.imageUrl
-                                is TrackModel -> item.albumArtUrl
-                                else -> null
-                            }
-                            FeaturedCard(
-                                title = title,
-                                subtitle = subtitle,
-                                imageUrl = imageUrl,
-                                onClick = {
-                                    when (item) {
-                                        is TrackModel -> playerController.playQueue(listOf(item), 0)
-                                        is PlaylistModel -> onNavigateToPlaylist(item.id)
-                                    }
-                                }
+                        FastCachedDrawableImage(
+                            resId = R.drawable.custom_logo,
+                            sizePx = 140,
+                            contentDescription = "Audiora",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .border(1.5.dp, primaryColor.copy(alpha = 0.7f), CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = greeting,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Audiora",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                if (isPlaying) {
+                                    AudioVisualizer(isPlaying = true)
+                                }
+                            }
                         }
                     }
-                    Spacer(modifier = Modifier.height(32.dp))
-                }
-            }
 
-            // 2. Genre / Mood Cards
-            item {
-                Text(
-                    text = "Mood & Genres",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-                
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    items(genres) { (label, data) ->
-                        val (query, drawableResId) = data
-                        GenreCard(
-                            label = label,
-                            drawableResId = drawableResId,
-                            onClick = { onNavigateToSearch(query) }
+                    GlassCircleButton(
+                        onClick = onNavigateToSettings,
+                        size = 46.dp
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Settings",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(32.dp))
-            }
 
-            // 3. Recently Played List
-            if (recentTracks.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "Recently Played",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-                
-                val recentTracksList = recentTracks.take(15)
-                items(recentTracksList.size) { index ->
-                    val track = recentTracksList[index]
-                    RecentlyPlayedItem(
-                        track = track,
-                        onClick = { playerController.playQueue(recentTracksList, index) }
-                    )
-                }
-            }
-        }
-    }
-}
+                // Subtle concave arch horizon line connecting Home to Player, Playlist & Search
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(22.dp)
+                        .drawWithCache {
+                            val w = size.width
+                            val h = size.height
+                            val radius = w * 1.15f
+                            val hw = w / 2f
+                            val dy = sqrt((radius * radius - hw * hw).coerceAtLeast(0f))
+                            val cy = h + dy
+                            val startDeg = Math.toDegrees(atan2((h - cy).toDouble(), (-hw).toDouble())).toFloat()
+                            val endDeg = Math.toDegrees(atan2((h - cy).toDouble(), (w - hw).toDouble())).toFloat()
+                            val arcTopLeft = Offset(hw - radius, cy - radius)
+                            val arcSize = Size(radius * 2f, radius * 2f)
+                            val arcStroke = Stroke(width = 1.dp.toPx())
+                            val pipRadius = 2.5.dp.toPx()
+                            val pipCenter = Offset(hw, cy - radius)
 
-@Composable
-fun FeaturedCard(title: String, subtitle: String, imageUrl: String?, onClick: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
-        animationSpec = spring(),
-        label = "scale"
-    )
-
-    Box(
-        modifier = Modifier
-            .width(260.dp)
-            .height(180.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-    ) {
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(imageUrl)
-                .crossfade(true)
-                .build(),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
-        )
-        // Bottom Gradient
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f)),
-                        startY = 150f
-                    )
+                            onDrawBehind {
+                                drawArc(
+                                    color = Color.White.copy(alpha = 0.11f),
+                                    startAngle = startDeg,
+                                    sweepAngle = endDeg - startDeg,
+                                    useCenter = false,
+                                    topLeft = arcTopLeft,
+                                    size = arcSize,
+                                    style = arcStroke
+                                )
+                                drawCircle(
+                                    color = primaryColor.copy(alpha = 0.72f),
+                                    radius = pipRadius,
+                                    center = pipCenter
+                                )
+                            }
+                        }
                 )
-        )
-        // Text Overlaid
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(16.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+        }
+
+        if (quickTracks.isNotEmpty()) {
+            item(key = "quickTracks", contentType = "quickTracks") {
+                val hasRecent = recentTracks.isNotEmpty()
+                SectionHeaderRow(
+                    title = if (hasRecent) "Recently Played" else "Liked Tracks",
+                    actionText = "See all",
+                    onActionClick = if (hasRecent) onNavigateToRecent else onNavigateToLibrary
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    itemsIndexed(quickTracks, key = { _, t -> t.id }) { index, track ->
+                        SquareTrackCard(
+                            track = track,
+                            onClick = { playerController.playQueue(quickTracks, index) }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(28.dp))
+            }
+        } else {
+            item(key = "emptyPrompt", contentType = "emptyPrompt") {
+                val shape = remember { RoundedCornerShape(22.dp) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .background(tokens.glassSurface, shape)
+                        .border(1.dp, tokens.glassBorder, shape)
+                        .clickable { onNavigateToSearch("") }
+                        .padding(18.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .background(primaryColor, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search",
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Find your first track",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = "Search any song or explore the curated moods below.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(26.dp))
+            }
+        }
+
+        item(key = "moodsHeader", contentType = "sectionHeader") {
+            SectionHeaderRow(
+                title = "Discover Moods",
+                actionText = "Search",
+                onActionClick = { onNavigateToSearch(moods.first().query) }
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.8f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        // Featured Mood Banner + balanced 2x2 grid fill Home cleanly without Categories/Playlists/Jump Back In
+        item(key = "moodsFeatured", contentType = "featuredMood") {
+            val featured = moods.first()
+            MoodBannerCard(
+                title = featured.label,
+                subtitle = featured.subtitle,
+                drawableResId = featured.drawableResId,
+                height = 154.dp,
+                badge = "FEATURED MIX",
+                decodeSize = 480,
+                onClick = { onNavigateToSearch(featured.query) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
             )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        val gridRows = moods.drop(1).chunked(2)
+        itemsIndexed(
+            items = gridRows,
+            key = { index, _ -> "mood_grid_row_$index" },
+            contentType = { _, _ -> "moodGridRow" }
+        ) { _, pair ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                pair.forEach { mood ->
+                    MoodBannerCard(
+                        title = mood.label,
+                        subtitle = mood.subtitle,
+                        drawableResId = mood.drawableResId,
+                        height = 124.dp,
+                        badge = null,
+                        decodeSize = 340,
+                        onClick = { onNavigateToSearch(mood.query) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (pair.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }
 
 @Composable
-fun GenreCard(label: String, drawableResId: Int, onClick: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.92f else 1f,
-        animationSpec = spring(),
-        label = "scale"
-    )
-
-    Box(
-        modifier = Modifier
-            .width(140.dp)
-            .height(100.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Image(
-            painter = painterResource(id = drawableResId),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
-        )
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(16.dp)
-        )
-    }
-}
-
-@Composable
-fun RecentlyPlayedItem(track: TrackModel, onClick: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.98f else 1f,
-        label = "scale"
-    )
-
+private fun SectionHeaderRow(
+    title: String,
+    actionText: String,
+    onActionClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 16.dp),
+            .padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(track.albumArtUrl)
-                .crossfade(true)
-                .build(),
-            contentDescription = null,
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Row(
             modifier = Modifier
-                .size(60.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onActionClick)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = actionText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SquareTrackCard(track: TrackModel, onClick: () -> Unit) {
+    val cardShape = remember { RoundedCornerShape(20.dp) }
+    val barShape = remember { RoundedCornerShape(2.dp) }
+
+    Column(
+        modifier = Modifier
+            .width(150.dp)
+            .clickable(onClick = onClick)
+    ) {
+        FastCachedCardImage(
+            url = track.albumArtUrl,
+            sizePx = 300,
+            contentDescription = track.title,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(cardShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant, cardShape)
+                .border(1.dp, AudioraTheme.tokens.glassBorder, cardShape),
             contentScale = ContentScale.Crop
         )
-        Spacer(modifier = Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(15.dp)
+                    .background(MaterialTheme.colorScheme.primary, barShape)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = track.title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = track.artist,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
-        IconButton(onClick = { /* Handle More */ }) {
-            Icon(Icons.Default.MoreVert, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = track.artist,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 9.dp, top = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun MoodBannerCard(
+    title: String,
+    subtitle: String,
+    drawableResId: Int,
+    height: Dp,
+    badge: String?,
+    decodeSize: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = AudioraTheme.tokens
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val shape = remember { RoundedCornerShape(24.dp) }
+
+    val overlayBrush = remember(tokens.background, tokens.surface) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                tokens.background.copy(alpha = 0.90f),
+                tokens.surface.copy(alpha = 0.72f),
+                tokens.background.copy(alpha = 0.24f)
+            )
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .height(height)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant, shape)
+            .border(1.dp, tokens.glassBorder, shape)
+            .clickable(onClick = onClick)
+    ) {
+        FastCachedDrawableImage(
+            resId = drawableResId,
+            sizePx = decodeSize,
+            contentDescription = title,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(overlayBrush)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                if (badge != null) {
+                    Text(
+                        text = badge,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.5.sp,
+                        color = primaryColor
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                Text(
+                    text = title,
+                    style = if (badge != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.76f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = "Explore $title",
+                tint = primaryColor,
+                modifier = Modifier.size(19.dp)
+            )
         }
     }
 }
 
 @Composable
 fun AudioVisualizer(isPlaying: Boolean) {
-    val barCount = 4
-    Row(
-        modifier = Modifier.height(24.dp).padding(start = 8.dp),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        for (i in 0 until barCount) {
-            var targetHeight by remember { mutableStateOf(4f) }
-            val height by animateFloatAsState(targetValue = targetHeight, animationSpec = spring(), label = "height")
-            
-            LaunchedEffect(isPlaying) {
-                if (isPlaying) {
-                    while (true) {
-                        targetHeight = Random.nextInt(6, 24).toFloat()
-                        kotlinx.coroutines.delay(Random.nextLong(100, 300))
-                    }
-                } else {
-                    targetHeight = 4f
-                }
-            }
+    val barColor = MaterialTheme.colorScheme.primary
+    if (!isPlaying) return
 
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .height(height.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.primary)
+    val infiniteTransition = rememberInfiniteTransition(label = "visualizer")
+    val phase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "visPhase"
+    )
+
+    Canvas(
+        modifier = Modifier
+            .padding(start = 8.dp)
+            .width(22.dp)
+            .height(18.dp)
+            .graphicsLayer { }
+    ) {
+        val barCount = 4
+        val gap = 2.5.dp.toPx()
+        val barWidth = (size.width - gap * (barCount - 1)) / barCount
+        val corner = CornerRadius(barWidth / 2f, barWidth / 2f)
+
+        for (i in 0 until barCount) {
+            val wave = 0.35f + 0.65f * ((sin(phase + i * 1.3f) + 1f) * 0.5f)
+            val barHeight = size.height * wave
+            val x = i * (barWidth + gap)
+            drawRoundRect(
+                color = barColor,
+                topLeft = Offset(x, size.height - barHeight),
+                size = Size(barWidth, barHeight),
+                cornerRadius = corner
             )
         }
     }
